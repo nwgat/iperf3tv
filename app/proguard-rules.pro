@@ -1,0 +1,3 @@
+-keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
+-keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+-keep class * extends kotlinx.coroutines.CoroutineExceptionHandler {}

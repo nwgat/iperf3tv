@@ -1,0 +1,25 @@
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    git curl wget unzip make autoconf automake libtool file \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG NDK_VERSION=r26d
+ARG IPERF3_VERSION=3.16
+ARG API=24
+
+ENV NDK_DIR=/opt/android-ndk
+ENV IPERF3_VERSION=${IPERF3_VERSION}
+ENV API=${API}
+
+RUN wget -q https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip \
+    && unzip -q android-ndk-${NDK_VERSION}-linux.zip -d /opt \
+    && mv /opt/android-ndk-${NDK_VERSION} ${NDK_DIR} \
+    && rm android-ndk-${NDK_VERSION}-linux.zip
+
+COPY scripts/build-iperf3.sh /usr/local/bin/build-iperf3.sh
+RUN chmod +x /usr/local/bin/build-iperf3.sh
+
+RUN OUTPUT_DIR=/output /usr/local/bin/build-iperf3.sh
