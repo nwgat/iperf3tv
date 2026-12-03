@@ -1,0 +1,23 @@
+# Gradle
+.gradle/
+build/
+app/build/
+local.properties
+
+# Compiled native binaries (generated during build)
+binaries/
+app/src/main/jniLibs/
+
+# Built APKs
+*.apk
+*.aab
+
+# Keystores
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store

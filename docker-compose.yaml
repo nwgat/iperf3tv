@@ -1,0 +1,8 @@
+services:
+  android-build:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.android
+    volumes:
+      - ./:/host_dir
+    command: cp /android/app/build/outputs/apk/release/app-release.apk /host_dir/iperf3tv-release.apk
