@@ -1,4 +1,5 @@
 # iPerf3 TV
+[![Build iPerf3 TV APK](https://github.com/nwgat/iperf3tv/actions/workflows/build.yml/badge.svg)](https://github.com/nwgat/iperf3tv/actions/workflows/build.yml)
 
 An Android TV (and Android) client for [iPerf3](https://github.com/esnet/iperf), bundling statically compiled `iperf3` binaries for `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `x86`.
 
