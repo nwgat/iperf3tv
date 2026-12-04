@@ -1,15 +1,22 @@
 package ninja.nwgat.iperf3tv
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,14 +25,21 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootLayout: LinearLayout
+    private lateinit var titleTextView: TextView
     private lateinit var serverIpEditText: EditText
     private lateinit var argsEditText: EditText
     private lateinit var modeButton: Button
     private lateinit var noLimitButton: Button
     private lateinit var startButton: Button
+    private lateinit var themeButton: Button
+    private lateinit var saveLogButton: Button
     private lateinit var logTextView: TextView
     private lateinit var liveProgressTextView: TextView
     private lateinit var logScrollView: ScrollView
@@ -33,30 +47,58 @@ class MainActivity : AppCompatActivity() {
 
     private var isRunning = false
     private var isDownloadMode = true
-    private var isNoLimit = false
+    private var isLightTheme = false
+    private val timeoutOptions = listOf(10, 60, 120, 0)
+    private var timeoutIndex = 0
     private var process: Process? = null
 
     // RAM Optimization: Only keep the last 150 lines of logs to prevent OOM errors
     private val logBuffer = ArrayDeque<String>(150)
 
+    private val saveLogLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            saveLogToUri(uri)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        rootLayout = findViewById(R.id.rootLayout)
+        titleTextView = findViewById(R.id.titleTextView)
         serverIpEditText = findViewById(R.id.serverIpEditText)
         argsEditText = findViewById(R.id.argsEditText)
         modeButton = findViewById(R.id.modeButton)
         noLimitButton = findViewById(R.id.noLimitButton)
         startButton = findViewById(R.id.startButton)
+        themeButton = findViewById(R.id.themeButton)
+        saveLogButton = findViewById(R.id.saveLogButton)
         logTextView = findViewById(R.id.logTextView)
         liveProgressTextView = findViewById(R.id.liveProgressTextView)
         logScrollView = findViewById(R.id.logScrollView)
         networkIconTextView = findViewById(R.id.networkIconTextView)
 
+        val prefs = getSharedPreferences("iperf3tv_prefs", Context.MODE_PRIVATE)
+        isLightTheme = prefs.getBoolean("is_light_theme", false)
+        applyTheme()
+
         setupNetworkListener()
 
         modeButton.text = "↓ Download"
-        noLimitButton.text = "⏱️ 10s"
+        updateTimeoutButtonText()
+
+        themeButton.setOnClickListener {
+            isLightTheme = !isLightTheme
+            prefs.edit().putBoolean("is_light_theme", isLightTheme).apply()
+            applyTheme()
+        }
+
+        saveLogButton.setOnClickListener {
+            openSaveLogDialog()
+        }
 
         modeButton.setOnClickListener {
             isDownloadMode = !isDownloadMode
@@ -68,12 +110,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         noLimitButton.setOnClickListener {
-            isNoLimit = !isNoLimit
-            if (isNoLimit) {
-                noLimitButton.text = "♾️ Unlimited"
-            } else {
-                noLimitButton.text = "⏱️ 10s"
-            }
+            timeoutIndex = (timeoutIndex + 1) % timeoutOptions.size
+            updateTimeoutButtonText()
         }
 
         startButton.setOnClickListener {
@@ -87,6 +125,85 @@ class MainActivity : AppCompatActivity() {
                     appendLog("Error: Please enter a valid Server IP address.")
                 }
             }
+        }
+    }
+
+    private fun applyTheme() {
+        if (isLightTheme) {
+            rootLayout.setBackgroundColor(Color.parseColor("#FFFFFF"))
+            titleTextView.setTextColor(Color.parseColor("#111111"))
+            networkIconTextView.setTextColor(Color.parseColor("#444444"))
+            serverIpEditText.setBackgroundColor(Color.parseColor("#EEEEEE"))
+            serverIpEditText.setTextColor(Color.parseColor("#111111"))
+            serverIpEditText.setHintTextColor(Color.parseColor("#666666"))
+            argsEditText.setBackgroundColor(Color.parseColor("#EEEEEE"))
+            argsEditText.setTextColor(Color.parseColor("#111111"))
+            argsEditText.setHintTextColor(Color.parseColor("#666666"))
+            liveProgressTextView.setTextColor(Color.parseColor("#0066CC"))
+            logScrollView.setBackgroundColor(Color.parseColor("#F5F5F5"))
+            logTextView.setTextColor(Color.parseColor("#111111"))
+            themeButton.text = "🌙 Dark"
+        } else {
+            rootLayout.setBackgroundColor(Color.parseColor("#1E1E1E"))
+            titleTextView.setTextColor(Color.parseColor("#FFFFFF"))
+            networkIconTextView.setTextColor(Color.parseColor("#AAAAAA"))
+            serverIpEditText.setBackgroundColor(Color.parseColor("#333333"))
+            serverIpEditText.setTextColor(Color.parseColor("#FFFFFF"))
+            serverIpEditText.setHintTextColor(Color.parseColor("#AAAAAA"))
+            argsEditText.setBackgroundColor(Color.parseColor("#333333"))
+            argsEditText.setTextColor(Color.parseColor("#FFFFFF"))
+            argsEditText.setHintTextColor(Color.parseColor("#AAAAAA"))
+            liveProgressTextView.setTextColor(Color.parseColor("#00FFFF"))
+            logScrollView.setBackgroundColor(Color.parseColor("#000000"))
+            logTextView.setTextColor(Color.parseColor("#00FF00"))
+            themeButton.text = "☀️ White"
+        }
+    }
+
+    private fun openSaveLogDialog() {
+        if (logBuffer.isEmpty()) {
+            Toast.makeText(this, "No logs to save.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val fileName = "iperf3tv-log-$timestamp.txt"
+        try {
+            saveLogLauncher.launch(fileName)
+        } catch (e: ActivityNotFoundException) {
+            saveLogFallback(fileName)
+        }
+    }
+
+    private fun saveLogToUri(uri: Uri) {
+        try {
+            contentResolver.openOutputStream(uri)?.use { outputStream ->
+                outputStream.write(logBuffer.joinToString("\n").toByteArray(Charsets.UTF_8))
+            }
+            Toast.makeText(this, "Log saved.", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Failed to save log: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun saveLogFallback(fileName: String) {
+        try {
+            val dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: filesDir
+            dir.mkdirs()
+            val file = File(dir, fileName)
+            file.writeText(logBuffer.joinToString("\n"), Charsets.UTF_8)
+            Toast.makeText(this, "Saved to ${file.absolutePath}", Toast.LENGTH_LONG).show()
+            appendLog("Log saved to: ${file.absolutePath}")
+        } catch (e: Exception) {
+            Toast.makeText(this, "Failed to save log: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun updateTimeoutButtonText() {
+        val seconds = timeoutOptions[timeoutIndex]
+        noLimitButton.text = if (seconds == 0) {
+            "♾️ Unlimited"
+        } else {
+            "⏱️ ${seconds}s"
         }
     }
 
@@ -148,10 +265,9 @@ class MainActivity : AppCompatActivity() {
                     command.add("-R")
                 }
 
-                if (isNoLimit) {
-                    command.add("-t")
-                    command.add("0")
-                }
+                val timeoutSeconds = timeoutOptions[timeoutIndex]
+                command.add("-t")
+                command.add(timeoutSeconds.toString())
 
                 val customArgs = argsEditText.text.toString().trim()
                 if (customArgs.isNotBlank()) {

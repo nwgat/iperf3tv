@@ -6,7 +6,9 @@ An Android TV (and Android) client for [iPerf3](https://github.com/esnet/iperf),
 
 - Leanback / D-pad friendly UI for Android TV
 - Download (`-R`) and Upload test modes
-- Toggle between 10-second and unlimited (`-t 0`) duration
+- Toggle between 10s, 60s, 120s, and unlimited (`-t 0`) duration
+- Dark and White theme toggle (persisted across restarts)
+- Save test output log via system save dialog (with local fallback on devices without a document picker)
 - Custom extra iPerf3 CLI arguments (e.g. `-P 4`)
 - Live bandwidth progress and network transport indicator (Wi-Fi / Ethernet)
 
