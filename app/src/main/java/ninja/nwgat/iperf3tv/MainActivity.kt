@@ -2,12 +2,15 @@ package ninja.nwgat.iperf3tv
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.widget.Button
@@ -17,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +35,10 @@ import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        private const val GITHUB_URL = "https://github.com/nwgat/iperf3tv"
+    }
+
     private lateinit var rootLayout: LinearLayout
     private lateinit var titleTextView: TextView
     private lateinit var serverIpEditText: EditText
@@ -40,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var startButton: Button
     private lateinit var themeButton: Button
     private lateinit var saveLogButton: Button
+    private lateinit var aboutButton: Button
     private lateinit var logTextView: TextView
     private lateinit var liveProgressTextView: TextView
     private lateinit var logScrollView: ScrollView
@@ -76,6 +85,7 @@ class MainActivity : AppCompatActivity() {
         startButton = findViewById(R.id.startButton)
         themeButton = findViewById(R.id.themeButton)
         saveLogButton = findViewById(R.id.saveLogButton)
+        aboutButton = findViewById(R.id.aboutButton)
         logTextView = findViewById(R.id.logTextView)
         liveProgressTextView = findViewById(R.id.liveProgressTextView)
         logScrollView = findViewById(R.id.logScrollView)
@@ -98,6 +108,10 @@ class MainActivity : AppCompatActivity() {
 
         saveLogButton.setOnClickListener {
             openSaveLogDialog()
+        }
+
+        aboutButton.setOnClickListener {
+            showAboutDialog()
         }
 
         modeButton.setOnClickListener {
@@ -195,6 +209,41 @@ class MainActivity : AppCompatActivity() {
             appendLog("Log saved to: ${file.absolutePath}")
         } catch (e: Exception) {
             Toast.makeText(this, "Failed to save log: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showAboutDialog() {
+        val versionName = getAppVersionName()
+        AlertDialog.Builder(this)
+            .setTitle("About iPerf3 TV")
+            .setMessage("iPerf3 TV v$versionName\n\nAndroid TV & Android client for iPerf3.\n\nGitHub:\n$GITHUB_URL")
+            .setPositiveButton("Open GitHub") { _, _ ->
+                openGitHubUrl()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun openGitHubUrl() {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL))
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, "No browser found. Visit $GITHUB_URL", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun getAppVersionName(): String {
+        return try {
+            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            packageInfo.versionName ?: "1.0"
+        } catch (e: Exception) {
+            "1.0"
         }
     }
 
